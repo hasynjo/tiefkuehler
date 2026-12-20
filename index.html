@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tiefkühler-Helfer</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1b6ec2" />
+    <style>
+      :root {
+        --bg: #f4f7fa;
+        --card: #fff;
+        --text: #14202b;
+        --mute: #5b6b7a;
+        --acc: #1b6ec2;
+        --acc-t: #fff;
+        --line: #d5dde5;
+        --bad: #b3261e;
+        --chip: #e3effb;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f161d;
+          --card: #18222c;
+          --text: #eaf0f5;
+          --mute: #9fb0bf;
+          --acc: #5aa9f0;
+          --acc-t: #07121c;
+          --line: #2c3a47;
+          --bad: #ff8a80;
+          --chip: #20364b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 19px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin: 0 0 12px;
+      }
+      h2 {
+        font-size: 1.2rem;
+        margin: 0 0 8px;
+      }
+      input,
+      select,
+      textarea,
+      button {
+        font: inherit;
+        color: var(--text);
+      }
+      input,
+      select {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid var(--line);
+        border-radius: 10px;
+        background: var(--card);
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin: 12px 0 4px;
+      }
+      button {
+        cursor: pointer;
+        border: 2px solid var(--line);
+        background: var(--card);
+        border-radius: 10px;
+        padding: 10px 14px;
+        min-height: 46px;
+      }
+      button.pri {
+        background: var(--acc);
+        color: var(--acc-t);
+        border-color: var(--acc);
+        font-weight: 700;
+      }
+      button.bad {
+        color: var(--bad);
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      .tabs button {
+        flex: 1;
+      }
+      .tabs button.on {
+        background: var(--acc);
+        color: var(--acc-t);
+        border-color: var(--acc);
+        font-weight: 700;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px;
+        margin: 12px 0;
+      }
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+      .item:first-of-type {
+        border-top: 0;
+      }
+      .item .n {
+        flex: 1;
+        min-width: 0;
+        word-break: break-word;
+      }
+      .item .q {
+        min-width: 2ch;
+        text-align: center;
+        font-weight: 700;
+      }
+      .item button {
+        min-width: 46px;
+        padding: 8px;
+      }
+      .chip {
+        display: inline-block;
+        background: var(--chip);
+        border-radius: 20px;
+        padding: 2px 10px;
+        font-size: 0.85rem;
+        margin-top: 2px;
+      }
+      .mute {
+        color: var(--mute);
+      }
+      .ok {
+        background: var(--chip);
+        border-radius: 10px;
+        padding: 10px;
+        margin: 10px 0;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      .row > * {
+        flex: 1;
+      }
+      code {
+        background: var(--chip);
+        padding: 2px 6px;
+        border-radius: 6px;
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>❄️ Tiefkühler-Helfer</h1>
+      <div id="top" hidden>
+        <input
+          id="q"
+          type="search"
+          placeholder="Suchen, z. B. Erbsen …"
+          aria-label="Suche"
+        />
+        <div class="tabs">
+          <button data-tab="list">Übersicht</button>
+          <button data-tab="add">Neu einlagern</button>
+          <button data-tab="set">Einstellungen</button>
+        </div>
+      </div>
+      <div id="stat" class="mute" style="font-size: 0.85rem"></div>
+      <div id="main"></div>
+    </div>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+      import {
+        getFirestore,
+        doc,
+        getDoc,
+        setDoc,
+        updateDoc,
+        onSnapshot,
+        deleteField,
+      } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+      /* ===== HIER IHRE FIREBASE-DATEN EINTRAGEN (siehe Anleitung) ===== */
+      const firebaseConfig = {
+        apiKey: "AIzaSyBGSV0GaFFjeRTX9zJfdyqIb87l3BrLp-U",
+        authDomain: "tiefkuehler-129a4.firebaseapp.com",
+        projectId: "tiefkuehler-129a4",
+        appId: "1:912057973099:web:c03c9ec0ee54fd351e342e",
+      };
+      /* ================================================================ */
+
+      const CKEY = "tk-code-v1";
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            }[c])
+        );
+      const uid = () =>
+        "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const stat = (t) => {
+        $("stat").textContent = t;
+      };
+      const defF = () =>
+        [1, 2].map((n) => ({
+          id: "t" + n,
+          name: "Tiefkühler " + n,
+          fachs: [1, 2, 3, 4].map((k) => ({
+            id: "t" + n + "f" + k,
+            name: "Fach " + k,
+          })),
+        }));
+
+      let S = { freezers: defF(), items: [] },
+        tab = "list",
+        msg = "",
+        addF = "t1",
+        addK = "",
+        q = "",
+        code = null,
+        ref = null,
+        db = null,
+        unsub = null;
+
+      /* ---------- Firebase ---------- */
+      const configured = !String(firebaseConfig.apiKey).startsWith("DEIN");
+      if (configured) db = getFirestore(initializeApp(firebaseConfig));
+      const fail = (e) => {
+        console.error(e);
+        stat("⚠ Speichern nicht möglich. Bitte Internetverbindung prüfen.");
+      };
+      const putItem = (it) =>
+        updateDoc(ref, { ["items." + it.id]: it }).catch(fail);
+      const delItem = (id) =>
+        updateDoc(ref, { ["items." + id]: deleteField() }).catch(fail);
+      const putLayout = () =>
+        updateDoc(ref, { freezers: S.freezers }).catch(fail);
+      function newCode() {
+        const a = "abcdefghjkmnpqrstuvwxyz23456789",
+          r = new Uint32Array(24);
+        crypto.getRandomValues(r);
+        return Array.from(r, (x) => a[x % a.length]).join("");
+      }
+
+      function connect(c) {
+        code = c;
+        ref = doc(db, "haushalte", code);
+        try {
+          localStorage.setItem(CKEY, code);
+        } catch (e) {}
+        if (unsub) unsub();
+        stat("Verbinde …");
+        unsub = onSnapshot(
+          ref,
+          (s) => {
+            if (!s.exists()) {
+              stat("⚠ Familiencode nicht gefunden.");
+              return;
+            }
+            const d = s.data();
+            S.freezers = d.freezers && d.freezers.length ? d.freezers : defF();
+            S.items = Object.values(d.items || {});
+            stat(
+              s.metadata.fromCache
+                ? "Offline – Änderungen werden später übertragen."
+                : "✓ Gemeinsamer Bestand – Änderungen erscheinen bei allen."
+            );
+            $("top").hidden = false;
+            if (tab === "list") render();
+          },
+          (e) => {
+            console.error(e);
+            stat("⚠ Keine Verbindung zur Datenbank.");
+          }
+        );
+        $("top").hidden = false;
+        render();
+      }
+      async function create() {
+        const c = newCode();
+        try {
+          await setDoc(doc(db, "haushalte", c), {
+            freezers: defF(),
+            items: {},
+          });
+          connect(c);
+        } catch (e) {
+          fail(e);
+        }
+      }
+      async function join(c) {
+        c = c.trim();
+        if (c.length < 20) {
+          msg = "Der Code ist zu kurz.";
+          render();
+          return;
+        }
+        try {
+          const s = await getDoc(doc(db, "haushalte", c));
+          if (!s.exists()) {
+            msg = "Diesen Code gibt es nicht.";
+            render();
+            return;
+          }
+          connect(c);
+        } catch (e) {
+          fail(e);
+        }
+      }
+
+      /* ---------- Ansichten ---------- */
+      const fz = (id) => S.freezers.find((f) => f.id === id);
+      function loc(fid) {
+        for (const f of S.freezers) {
+          const k = f.fachs.find((k) => k.id === fid);
+          if (k) return { f, k };
+        }
+        return null;
+      }
+      function itemHtml(it, showLoc) {
+        const l = loc(it.fach);
+        return (
+          '<div class="item"><div class="n">' +
+          esc(it.name) +
+          (showLoc && l
+            ? '<br><span class="chip">' +
+              esc(l.f.name) +
+              " › " +
+              esc(l.k.name) +
+              "</span>"
+            : "") +
+          (it.date
+            ? '<br><span class="mute" style="font-size:.85rem">eingelagert: ' +
+              esc(it.date) +
+              "</span>"
+            : "") +
+          "</div>" +
+          '<button data-act="minus" data-id="' +
+          it.id +
+          '" aria-label="Eins entnehmen">−</button><span class="q">' +
+          it.qty +
+          '</span><button data-act="plus" data-id="' +
+          it.id +
+          '" aria-label="Eins mehr">+</button></div>'
+        );
+      }
+      function viewSetup() {
+        if (!configured)
+          return '<div class="card"><h2>Einrichtung fehlt</h2><p>Bitte tragen Sie oben in der Datei <code>index.html</code> Ihre Firebase-Daten ein (siehe Anleitung).</p></div>';
+        return (
+          (msg ? '<div class="ok">' + msg + "</div>" : "") +
+          '<div class="card"><h2>Zum ersten Mal hier?</h2><p>Legen Sie einen neuen gemeinsamen Bestand an.</p><button class="pri" data-act="create" style="width:100%">Neuen Bestand anlegen</button></div>' +
+          '<div class="card"><h2>Schon einen Familiencode?</h2><input id="c-in" placeholder="Familiencode eingeben" autocomplete="off"><p><button data-act="join" style="width:100%">Beitreten</button></p></div>'
+        );
+      }
+      function viewList() {
+        const t = q.trim().toLowerCase();
+        let h = "";
+        if (t) {
+          const res = S.items.filter((i) => i.name.toLowerCase().includes(t));
+          if (!res.length)
+            return (
+              '<p class="card mute">Nichts gefunden für „' + esc(q) + "“.</p>"
+            );
+          return (
+            '<div class="card"><h2>' +
+            res.length +
+            " Treffer</h2>" +
+            res.map((i) => itemHtml(i, true)).join("") +
+            "</div>"
+          );
+        }
+        S.freezers.forEach((f) => {
+          h += '<h2 style="margin-top:20px">' + esc(f.name) + "</h2>";
+          f.fachs.forEach((k) => {
+            const its = S.items.filter((i) => i.fach === k.id);
+            h +=
+              '<div class="card"><strong>' +
+              esc(k.name) +
+              '</strong> <span class="mute">(' +
+              its.length +
+              ")</span>" +
+              (its.length
+                ? its.map((i) => itemHtml(i, false)).join("")
+                : '<div class="mute">leer</div>') +
+              "</div>";
+          });
+        });
+        return h;
+      }
+      const fachOpts = (fid, sel) =>
+        fz(fid)
+          .fachs.map(
+            (k) =>
+              '<option value="' +
+              k.id +
+              '"' +
+              (k.id === sel ? " selected" : "") +
+              ">" +
+              esc(k.name) +
+              "</option>"
+          )
+          .join("");
+      function viewAdd() {
+        if (!fz(addF)) addF = S.freezers[0].id;
+        if (!loc(addK) || loc(addK).f.id !== addF) addK = fz(addF).fachs[0].id;
+        const names = [...new Set(S.items.map((i) => i.name))];
+        return (
+          '<div class="card"><h2>Neues Produkt</h2>' +
+          (msg ? '<div class="ok">' + msg + "</div>" : "") +
+          '<label for="a-name">Produkt</label><input id="a-name" list="names" autocomplete="off" placeholder="z. B. Rahmspinat"><datalist id="names">' +
+          names.map((n) => '<option value="' + esc(n) + '">').join("") +
+          "</datalist>" +
+          '<label for="a-qty">Menge</label><input id="a-qty" type="number" min="1" value="1" inputmode="numeric">' +
+          '<label for="a-f">Tiefkühler</label><select id="a-f">' +
+          S.freezers
+            .map(
+              (f) =>
+                '<option value="' +
+                f.id +
+                '"' +
+                (f.id === addF ? " selected" : "") +
+                ">" +
+                esc(f.name) +
+                "</option>"
+            )
+            .join("") +
+          "</select>" +
+          '<label for="a-k">Fach</label><select id="a-k">' +
+          fachOpts(addF, addK) +
+          "</select>" +
+          '<p><button class="pri" data-act="add" style="width:100%">Speichern</button></p></div>'
+        );
+      }
+      function viewSet() {
+        const link = location.href.split("#")[0] + "#c=" + code;
+        let h =
+          '<div class="card"><h2>Namen und Fächer</h2>' +
+          (msg ? '<div class="ok">' + msg + "</div>" : "");
+        S.freezers.forEach((f) => {
+          h +=
+            '<label>Name des Geräts</label><input data-act="renF" data-id="' +
+            f.id +
+            '" value="' +
+            esc(f.name) +
+            '">';
+          f.fachs.forEach((k) => {
+            h +=
+              '<div class="row" style="margin-top:8px"><input data-act="renK" data-id="' +
+              k.id +
+              '" value="' +
+              esc(k.name) +
+              '" style="flex:3"><button class="bad" data-act="delK" data-id="' +
+              k.id +
+              '" style="flex:1">Löschen</button></div>';
+          });
+          h +=
+            '<p><button data-act="addK" data-id="' +
+            f.id +
+            '">+ Fach hinzufügen</button></p><hr style="border:0;border-top:1px solid var(--line)">';
+        });
+        h +=
+          '</div><div class="card"><h2>Weitere Geräte verbinden</h2><p class="mute">Diesen Link auf dem anderen Handy öffnen. Er enthält den geheimen Familiencode. Bitte nur an die Familie weitergeben.</p><p><code>' +
+          esc(link) +
+          '</code></p><p><button data-act="copy" data-link="' +
+          esc(link) +
+          '">Link kopieren</button></p>' +
+          '<p><button class="bad" data-act="leave">Dieses Gerät abmelden</button></p></div>';
+        return h;
+      }
+      function render() {
+        document.querySelectorAll(".tabs button").forEach((b) => {
+          b.className = b.dataset.tab === tab ? "on" : "";
+        });
+        $("main").innerHTML = !code
+          ? viewSetup()
+          : tab === "list"
+          ? viewList()
+          : tab === "add"
+          ? viewAdd()
+          : viewSet();
+      }
+
+      /* ---------- Ereignisse ---------- */
+      document.querySelector(".tabs").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (b) {
+          tab = b.dataset.tab;
+          msg = "";
+          render();
+        }
+      });
+      $("q").addEventListener("input", (e) => {
+        q = e.target.value;
+        tab = "list";
+        render();
+      });
+      $("main").addEventListener("change", (e) => {
+        const t = e.target,
+          a = t.dataset.act;
+        if (t.id === "a-f") {
+          addF = t.value;
+          addK = fz(addF).fachs[0].id;
+          $("a-k").innerHTML = fachOpts(addF, addK);
+        } else if (t.id === "a-k") {
+          addK = t.value;
+        } else if (a === "renF") {
+          fz(t.dataset.id).name = t.value.trim() || "Tiefkühler";
+          putLayout();
+        } else if (a === "renK") {
+          loc(t.dataset.id).k.name = t.value.trim() || "Fach";
+          putLayout();
+        }
+      });
+      $("main").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-act]");
+        if (!b) return;
+        const a = b.dataset.act,
+          id = b.dataset.id;
+        let it;
+        if (a === "create") create();
+        else if (a === "join") join($("c-in").value);
+        else if (a === "plus" || a === "minus") {
+          it = S.items.find((i) => i.id === id);
+          if (!it) return;
+          it.qty += a === "plus" ? 1 : -1;
+          if (it.qty < 1) {
+            S.items = S.items.filter((i) => i !== it);
+            delItem(id);
+          } else putItem(it);
+          render();
+        } else if (a === "add") {
+          const n = $("a-name").value.trim(),
+            qt = parseInt($("a-qty").value, 10) || 1;
+          if (!n) {
+            msg = "Bitte einen Produktnamen eingeben.";
+            render();
+            return;
+          }
+          const ex = S.items.find(
+            (i) => i.fach === addK && i.name.toLowerCase() === n.toLowerCase()
+          );
+          if (ex) {
+            ex.qty += qt;
+            putItem(ex);
+          } else {
+            it = {
+              id: uid(),
+              name: n,
+              qty: qt,
+              fach: addK,
+              date: new Date().toLocaleDateString("de-DE"),
+            };
+            S.items.push(it);
+            putItem(it);
+          }
+          const l = loc(addK);
+          msg =
+            "✓ ‚" +
+            esc(n) +
+            "‘ liegt jetzt in " +
+            esc(l.f.name) +
+            ", " +
+            esc(l.k.name) +
+            ".";
+          render();
+        } else if (a === "addK") {
+          const f = fz(id);
+          f.fachs.push({ id: uid(), name: "Fach " + (f.fachs.length + 1) });
+          putLayout();
+          render();
+        } else if (a === "delK") {
+          if (S.items.some((i) => i.fach === id)) {
+            msg =
+              "Dieses Fach ist nicht leer. Bitte zuerst die Produkte entnehmen.";
+            render();
+            return;
+          }
+          const l = loc(id);
+          if (l.f.fachs.length < 2) {
+            msg = "Ein Gerät braucht mindestens ein Fach.";
+            render();
+            return;
+          }
+          l.f.fachs = l.f.fachs.filter((k) => k.id !== id);
+          msg = "";
+          putLayout();
+          render();
+        } else if (a === "copy") {
+          try {
+            navigator.clipboard.writeText(b.dataset.link).then(() => {
+              msg = "✓ Link kopiert.";
+              render();
+            });
+          } catch (x) {
+            msg = "Bitte den Link von Hand markieren und kopieren.";
+            render();
+          }
+        } else if (a === "leave") {
+          try {
+            localStorage.removeItem(CKEY);
+          } catch (x) {}
+          if (unsub) unsub();
+          code = null;
+          ref = null;
+          S = { freezers: defF(), items: [] };
+          $("top").hidden = true;
+          stat("");
+          history.replaceState(null, "", location.pathname);
+          render();
+        }
+      });
+
+      /* ---------- Start ---------- */
+      (function () {
+        if (!configured) {
+          render();
+          return;
+        }
+        let c = null;
+        const m = location.hash.match(/c=([a-z0-9]+)/i);
+        if (m) {
+          c = m[1];
+          history.replaceState(null, "", location.pathname);
+        } else {
+          try {
+            c = localStorage.getItem(CKEY);
+          } catch (e) {}
+        }
+        if (c) connect(c);
+        else render();
+      })();
+    </script>
+  </body>
+</html>
